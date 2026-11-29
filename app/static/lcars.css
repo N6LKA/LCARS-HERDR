@@ -227,7 +227,8 @@ body.dragging{user-select:none;cursor:grabbing}
 .chip:empty{display:none}.chip.fill:empty{display:flex}
 #f-core::before{content:"";position:absolute;left:0;bottom:100%;width:28px;height:var(--step);background:var(--gold);pointer-events:none}
 #f-core::after{content:"";position:absolute;left:28px;bottom:100%;width:var(--bend);height:var(--bend);background:radial-gradient(circle at 100% 0,transparent calc(var(--bend) - .5px),var(--gold) var(--bend));pointer-events:none}
-#f-core{position:relative;width:var(--side);justify-content:flex-end;border-radius:0 0 0 26px;padding-right:16px;letter-spacing:.16em}
+#f-core{position:relative;width:var(--side);justify-content:space-between;gap:18px;border-radius:0 0 0 26px;padding-left:22px;padding-right:16px;letter-spacing:.16em}
+#f-sd{font-variant-numeric:tabular-nums;letter-spacing:.1em}
 #f-agents.warn{--c:var(--red)}
 #conn.bad{--c:var(--red);animation:pulse 1s infinite}
 #f-hint{border-radius:0 14px 14px 0;cursor:pointer}

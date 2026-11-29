@@ -1733,6 +1733,12 @@ function init() {
   setInterval(stuckTick, 30000);
   const tickClock = () => { const h24 = window.lcarsClock && window.lcarsClock.get() === '24'; $('#f-clock').textContent = new Date().toLocaleTimeString([], h24 ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : { hour: '2-digit', minute: '2-digit', hour12: true }); };
   setInterval(tickClock, 1000); tickClock(); window.addEventListener('lcars-clock', tickClock);
+  // Stardate, TNG style: 41000 at the start of 2026, +1000 per year, one decimal (about 53 minutes). Measured in elapsed time so leap years work.
+  const tickStardate = () => {
+    const n = new Date(), y = n.getFullYear(), a = new Date(y, 0, 1), b = new Date(y + 1, 0, 1);
+    $('#f-sd').textContent = (41000 + (y - 2026) * 1000 + 1000 * (n - a) / (b - a)).toFixed(1);
+  };
+  setInterval(tickStardate, 60000); tickStardate();
   document.addEventListener('paste', ev => {   // an image pasted anywhere goes to the focused terminal
     const files = [...(ev.clipboardData ? ev.clipboardData.files : [])], p = P.get(S.focus);
     if (files.length && p && !p.el.contains(ev.target)) { ev.preventDefault(); p.sendFiles(files); }
