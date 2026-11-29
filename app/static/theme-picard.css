@@ -126,6 +126,7 @@ html[data-theme=picard] .chip.fill{background:none;border-top-color:var(--line)}
 html[data-theme=picard] #f-core{border-radius:0 0 0 26px;border-left:3px solid var(--gold);border-top:0;border-bottom:3px solid var(--gold);background:none;color:var(--gold)}
 html[data-theme=picard] #f-core::before{background:var(--gold);left:-3px;width:3px}
 html[data-theme=picard] #f-core::after{display:none}
+html[data-theme=picard] #f-core{padding-left:27px}   /* 3px border + 27px = 30px, level with the thinner Picard rail's black area */
 html[data-theme=picard] #f-hint{border-radius:0;clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
 html[data-theme=picard] #f-agents.warn,html[data-theme=picard] #conn.bad{--c:var(--red)}
 
