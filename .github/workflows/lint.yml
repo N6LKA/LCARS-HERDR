@@ -1,0 +1,24 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python syntax check
+        run: python3 -m py_compile app/*.py run.py scripts/*.py
+
+      - name: JS syntax check
+        run: |
+          for f in app/static/*.js; do
+            node --check "$f"
+          done
