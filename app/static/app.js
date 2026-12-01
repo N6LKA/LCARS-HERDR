@@ -1391,6 +1391,11 @@ const AGENT_SORT_KEY = 'lcars-agent-sort';
 let agentSort = localStorage.getItem(AGENT_SORT_KEY) === 'space' ? 'space' : 'priority';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 const ICON_LAYERS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>';
+const AGENT_SCOPE_KEY = 'lcars-agent-scope';
+let agentScope = localStorage.getItem(AGENT_SCOPE_KEY) === 'all' ? 'all' : 'space';
+const ICON_ALL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>';
+const ICON_ONE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16"/></svg>';
+function setAgentScope(mode) { agentScope = mode; localStorage.setItem(AGENT_SCOPE_KEY, mode); renderAgents(); }
 function setAgentSort(mode) { agentSort = mode; localStorage.setItem(AGENT_SORT_KEY, mode); renderAgents(); }
 function agentSortMenu() {
   const b = $('#agents-sort'), r = b.getBoundingClientRect();
@@ -1398,13 +1403,18 @@ function agentSortMenu() {
     { head: 'SORT AGENTS' },
     { label: 'Priority', icon: ICON_CLOCK, check: agentSort === 'priority', fn: () => setAgentSort('priority') },
     { label: 'Grouped by space', icon: ICON_LAYERS, check: agentSort === 'space', fn: () => setAgentSort('space') },
+    { head: 'SHOW AGENTS' },
+    { label: 'Active space only', icon: ICON_ONE, check: agentScope === 'space', fn: () => setAgentScope('space') },
+    { label: 'All spaces', icon: ICON_ALL, check: agentScope === 'all', fn: () => setAgentScope('all') },
   ]);
   b.classList.add('on');
 }
 function renderAgents() {
   const box = $('#agents'); box.textContent = '';
-  const list = agentList();
+  const everyone = agentList();
+  const list = agentScope === 'all' ? everyone : everyone.filter(t => { const l = locate(t.address); return l && l.sp.id === S.active; });
   $('#agents-count').textContent = pad2(list.length);
+  $('#agents-title').textContent = agentScope === 'all' || list.length === everyone.length ? 'AGENTS' : `AGENTS (+${everyone.length - list.length})`;
   const header = (color, word, count) => { const h = document.createElement('div'); h.className = 'grp'; h.style.setProperty('--c', color); h.textContent = `${word} · ${count}`; box.appendChild(h); };
   // priority: grouped by what the agent is doing; space: grouped by the space it sits in (busiest first inside each)
   const groupOf = t => { if (agentSort !== 'space') return stateOf(t); const l = locate(t.address); return l ? l.sp.id : '~none'; };
