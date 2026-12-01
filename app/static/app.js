@@ -440,9 +440,19 @@ function loadSound(name) {
     .then(d => { abuf[name] = d; }).catch(() => { delete aload[name]; });
 }
 function audioInit() {
-  const wake = () => { const c = audioCtx(); if (c && c.state === 'suspended') c.resume().catch(() => {}); };
-  for (const e of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(e, wake, { capture: true, passive: true });
+  // iOS/iPad: the page may only start audio from a finished tap (touchend/click, not touchstart/pointerdown), the context
+  // can be 'interrupted' (not just 'suspended') after the app was in the background, and Web Audio is muted by the side switch
+  // unless the page says its audio is playback.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  let primed = false;
+  const wake = () => {
+    const c = audioCtx(); if (!c) return;
+    if (c.state !== 'running') c.resume().catch(() => {});
+    if (!primed) { primed = true; try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch {} }
+  };
+  for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchstart', 'touchend', 'click']) document.addEventListener(e, wake, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  window.addEventListener('pageshow', wake);
   audioCtx(); AUDIO_FILES.forEach(loadSound);
 }
 // returns false when it could not play (then the caller may use the plain fallback)
