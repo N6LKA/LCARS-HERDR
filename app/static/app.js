@@ -767,8 +767,12 @@ function focusAddr(addr) {
   }
   S.active = loc.sp.id; loc.sp.tab = loc.tab.id; S.focus = addr; commit(); focusPane(addr);
 }
+function shownAgents() {   // the agents the sidebar lists: all of them, or only the active space's
+  const all = agentList();
+  return agentScope === 'all' ? all : all.filter(t => { const l = locate(t.address); return l && l.sp.id === S.active; });
+}
 function stepAgent(d) {
-  const list = agentList(); if (!list.length) return;
+  const list = shownAgents(); if (!list.length) return;
   const i = list.findIndex(t => t.address === S.focus);
   focusAddr(list[(i + d + list.length) % list.length].address);
 }
@@ -1422,8 +1426,7 @@ function agentSortMenu() {
 function renderAgents() {
   const box = $('#agents'); box.textContent = '';
   const mode = agentScope === 'all' ? agentSort : 'priority';   // grouping by space only makes sense across all spaces
-  const everyone = agentList();
-  const list = agentScope === 'all' ? everyone : everyone.filter(t => { const l = locate(t.address); return l && l.sp.id === S.active; });
+  const everyone = agentList(), list = shownAgents();
   $('#agents-count').textContent = pad2(list.length);
   $('#agents-title').textContent = agentScope === 'all' || list.length === everyone.length ? 'AGENTS' : `AGENTS (+${everyone.length - list.length})`;
   const header = (color, word, count) => { const h = document.createElement('div'); h.className = 'grp'; h.style.setProperty('--c', color); h.textContent = `${word} · ${count}`; box.appendChild(h); };
