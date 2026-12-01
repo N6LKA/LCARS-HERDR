@@ -1402,7 +1402,7 @@ function agentSortMenu() {
   showMenu(r.left, r.bottom + 4, [
     { head: 'SORT AGENTS' },
     { label: 'Priority', icon: ICON_CLOCK, check: agentSort === 'priority', fn: () => setAgentSort('priority') },
-    { label: 'Grouped by space', icon: ICON_LAYERS, check: agentSort === 'space', fn: () => setAgentSort('space') },
+    ...(agentScope === 'all' ? [{ label: 'Grouped by space', icon: ICON_LAYERS, check: agentSort === 'space', fn: () => setAgentSort('space') }] : []),
     { head: 'SHOW AGENTS' },
     { label: 'Active space only', icon: ICON_ONE, check: agentScope === 'space', fn: () => setAgentScope('space') },
     { label: 'All spaces', icon: ICON_ALL, check: agentScope === 'all', fn: () => setAgentScope('all') },
@@ -1411,20 +1411,21 @@ function agentSortMenu() {
 }
 function renderAgents() {
   const box = $('#agents'); box.textContent = '';
+  const mode = agentScope === 'all' ? agentSort : 'priority';   // grouping by space only makes sense across all spaces
   const everyone = agentList();
   const list = agentScope === 'all' ? everyone : everyone.filter(t => { const l = locate(t.address); return l && l.sp.id === S.active; });
   $('#agents-count').textContent = pad2(list.length);
   $('#agents-title').textContent = agentScope === 'all' || list.length === everyone.length ? 'AGENTS' : `AGENTS (+${everyone.length - list.length})`;
   const header = (color, word, count) => { const h = document.createElement('div'); h.className = 'grp'; h.style.setProperty('--c', color); h.textContent = `${word} · ${count}`; box.appendChild(h); };
   // priority: grouped by what the agent is doing; space: grouped by the space it sits in (busiest first inside each)
-  const groupOf = t => { if (agentSort !== 'space') return stateOf(t); const l = locate(t.address); return l ? l.sp.id : '~none'; };
+  const groupOf = t => { if (mode !== 'space') return stateOf(t); const l = locate(t.address); return l ? l.sp.id : '~none'; };
   const groupInfo = key => {
-    if (agentSort !== 'space') return { color: STATUS_COLOR[key], word: (GROUPS.find(g => g[0] === key) || [key, key.toUpperCase()])[1] };
+    if (mode !== 'space') return { color: STATUS_COLOR[key], word: (GROUPS.find(g => g[0] === key) || [key, key.toUpperCase()])[1] };
     const i = S.spaces.findIndex(sp => sp.id === key);
     return i < 0 ? { color: 'var(--gray)', word: 'NOT IN A SPACE' } : { color: SPACE_COLORS[i % SPACE_COLORS.length], word: spaceName(S.spaces[i], i).toUpperCase() };
   };
-  const rank = t => { const k = groupOf(t); return agentSort === 'space' ? (k === '~none' ? 9999 : S.spaces.findIndex(sp => sp.id === k)) : 0; };
-  if (agentSort === 'space') list.sort((a, b) => (rank(a) - rank(b)) || (ORDER[stateOf(a)] - ORDER[stateOf(b)]) || (a.created_ms - b.created_ms));
+  const rank = t => { const k = groupOf(t); return mode === 'space' ? (k === '~none' ? 9999 : S.spaces.findIndex(sp => sp.id === k)) : 0; };
+  if (mode === 'space') list.sort((a, b) => (rank(a) - rank(b)) || (ORDER[stateOf(a)] - ORDER[stateOf(b)]) || (a.created_ms - b.created_ms));
   let lastGroup = null;
   for (const t of list) {
     const st = stateOf(t), loc = locate(t.address), g = groupOf(t);
