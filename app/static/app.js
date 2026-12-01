@@ -1725,7 +1725,7 @@ function init() {
   $('#tabs').addEventListener('wheel', ev => { ev.preventDefault(); stepTab(ev.deltaY > 0 || ev.deltaX > 0 ? 1 : -1); }, { passive: false });
   $('#new-dlg').addEventListener('close', ev => {
     const dlg = ev.target;
-    if (dlg.returnValue === 'ok') openBeside(dlg.dataset.kind, { name: $('#new-name').value.trim(), cwd: $('#new-cwd').value.trim(), explicit: true });
+    if (dlg.returnValue === 'ok') openBeside(dlg.dataset.kind, { name: $('#new-name').value.trim().toLowerCase(), cwd: $('#new-cwd').value.trim(), explicit: true });
   });
   $('#pal-close').onclick = () => $('#pal-dlg').close();
   $('#sec-notify-on').onclick = notifyToggle;
