@@ -746,7 +746,10 @@ async function closeTab(id) {
 async function closeSpace(id) {
   const sp = S.spaces.find(s => s.id === (id || S.active)); if (!sp) return;
   const addrs = spaceAddrs(sp);
-  if (!confirm(`Close ${spaceName(sp, S.spaces.indexOf(sp))}${addrs.length ? ` and end its ${addrs.length} terminal${addrs.length > 1 ? 's' : ''}` : ''}?`)) return;
+  const nAgents = addrs.filter(a => { const t = S.terms.get(a); return t && isAgent(t); }).length, nm = spaceName(sp, S.spaces.indexOf(sp));
+  const msg = nAgents > 1 ? `WARNING: ${nm} has ${nAgents} agents running.\n\nClosing this space will end ALL ${nAgents} agents${addrs.length > nAgents ? ` and ${addrs.length - nAgents} other terminal${addrs.length - nAgents > 1 ? 's' : ''}` : ''} in it.\n\nClose it anyway?`
+    : `Close ${nm}${addrs.length ? ` and end its ${addrs.length} terminal${addrs.length > 1 ? 's' : ''}` : ''}?`;
+  if (!confirm(msg)) return;
   S.spaces = S.spaces.filter(s => s !== sp);
   if (!S.spaces.length) S.spaces = [newSpace('BRIDGE')];
   if (S.active === sp.id) S.active = S.spaces[0].id;
@@ -934,7 +937,27 @@ function showMenu(x, y, items) {
   m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
   document.addEventListener('keydown', menuKeys, true);
 }
-document.addEventListener('mousedown', e => { if (ctxEl && !ctxEl.contains(e.target)) closeMenu(); }, true);
+let menuGuardUntil = 0;
+document.addEventListener('mousedown', e => { if (ctxEl && !ctxEl.contains(e.target) && Date.now() > menuGuardUntil) closeMenu(); }, true);
+// Touch screens have no right-click: holding a finger on an element (~0.5s) opens its context menu instead.
+function longPressMenu(el, open) {
+  let timer = 0, x0 = 0, y0 = 0;
+  const cancel = () => { clearTimeout(timer); timer = 0; };
+  el.addEventListener('pointerdown', ev => {
+    if (ev.pointerType !== 'touch' || ev.target.closest('.x, .kill')) return;
+    x0 = ev.clientX; y0 = ev.clientY; cancel();
+    timer = setTimeout(() => {
+      timer = 0; menuGuardUntil = Date.now() + 700;
+      const swallow = e => { e.stopPropagation(); e.preventDefault(); };
+      el.addEventListener('click', swallow, { capture: true, once: true }); setTimeout(() => el.removeEventListener('click', swallow, true), 800);
+      if (navigator.vibrate) navigator.vibrate(15);
+      open({ clientX: x0, clientY: y0, preventDefault() {}, shiftKey: false });
+    }, 500);
+  });
+  el.addEventListener('pointermove', ev => { if (timer && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) cancel(); });
+  for (const t of ['pointerup', 'pointercancel', 'dragstart']) el.addEventListener(t, cancel);
+  el.addEventListener('contextmenu', ev => { if (ev.pointerType === 'touch' || menuGuardUntil > Date.now()) ev.preventDefault(); });
+}
 window.addEventListener('blur', closeMenu);
 
 function paneMenu(e, addr) {
@@ -1344,7 +1367,7 @@ function renderTabs() {
     $('.nm', b).textContent = tabName(tab, i) + (S.zoomed[tab.id] ? ' Z' : '');
     b.onclick = ev => { if (ev.target.classList.contains('x')) closeTab(tab.id); else selectTab(tab.id); };
     b.ondblclick = ev => { if (!ev.target.classList.contains('x')) renameTab(tab.id); };
-    b.oncontextmenu = ev => tabMenu(ev, tab.id);
+    b.oncontextmenu = ev => tabMenu(ev, tab.id); longPressMenu(b, ev => tabMenu(ev, tab.id));
     b.ondragstart = ev => { ev.dataTransfer.setData('text/x-tab', String(i)); ev.dataTransfer.effectAllowed = 'move'; };
     b.ondragover = ev => { if ([...ev.dataTransfer.types].includes('text/x-tab')) { ev.preventDefault(); b.classList.add('drop-before'); } };
     b.ondragleave = () => b.classList.remove('drop-before');
@@ -1385,12 +1408,14 @@ function renderSpaces() {
       const st = topState(spaceAddrs(sp)), name = spaceName(sp, i);
       const row = document.createElement('div');
       row.className = 'row sp' + (sp.id === S.active ? ' on' : ''); row.draggable = true;
-      row.innerHTML = '<span class="tile"></span><button class="nm"></button>' + (['working', 'stuck', 'blocked', 'done'].includes(st) ? stateMark(st) : '');
+      row.innerHTML = '<span class="tile"></span><button class="nm"></button>' + (['working', 'stuck', 'blocked', 'done'].includes(st) ? stateMark(st) : '') + '<button class="kill" title="Close this space">⏻</button>';
       const tile = $('.tile', row); tile.textContent = name[0] || '?'; tile.style.setProperty('--c', SPACE_COLORS[i % SPACE_COLORS.length]);
       $('.nm', row).textContent = name;
+      $('.kill', row).onclick = ev => { ev.stopPropagation(); closeSpace(sp.id); };
+      $('.kill', row).ondblclick = ev => ev.stopPropagation();
       row.onclick = () => selectSpace(sp.id);
       row.ondblclick = () => renameSpace(sp.id);
-      row.oncontextmenu = ev => spaceMenu(ev, sp.id);
+      row.oncontextmenu = ev => spaceMenu(ev, sp.id); longPressMenu(row, ev => spaceMenu(ev, sp.id));
       row.ondragstart = ev => { ev.dataTransfer.setData('text/x-space', String(i)); row.classList.add('drag'); };
       row.ondragend = () => row.classList.remove('drag');
       row.ondragover = ev => { if ([...ev.dataTransfer.types].includes('text/x-space')) { ev.preventDefault(); row.classList.add('drop-before'); } };
