@@ -26,6 +26,8 @@ import urllib.request
 STATE_TTL = 600
 DISCOVERY_TTL = 3600
 HTTP_TIMEOUT = 8
+# Cloudflare and similar services in front of a provider reject the default "Python-urllib" agent with a 403, so say who we are.
+USER_AGENT = "LCARS-HERDR (+https://github.com/N6LKA/LCARS-HERDR)"
 BIND_COOKIE = "lcars_sso"
 _lock = threading.Lock()
 _pending: dict[str, dict] = {}
@@ -76,7 +78,7 @@ def _https_or_local(url: str) -> bool:
 def _get(url: str, headers: dict | None = None) -> dict:
     if not _https_or_local(url):
         raise SSOError("refusing a non-HTTPS provider address")
-    req = urllib.request.Request(url, headers={"Accept": "application/json", **(headers or {})})
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": USER_AGENT, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
             return json.loads(r.read(1_000_000))
@@ -88,7 +90,7 @@ def _post(url: str, form: dict) -> dict:
     if not _https_or_local(url):
         raise SSOError("refusing a non-HTTPS provider address")
     req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode(), method="POST",
-                                 headers={"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"})
+                                 headers={"Accept": "application/json", "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded"})
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
             return json.loads(r.read(1_000_000))
