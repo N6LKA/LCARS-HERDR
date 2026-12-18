@@ -141,13 +141,21 @@ def main():
             js = """const {chromium}=require(process.argv[1]);(async()=>{const b=await chromium.launch();const out={};
 for(const [k,u] of [['auto','/login'],['local','/login?local=1'],['signedout','/login?signedout=1'],['denied','/login?sso=denied&local=1']]){
  const x=await b.newContext();const p=await x.newPage();await p.goto(process.argv[2]+u,{waitUntil:'networkidle'}).catch(()=>{});await p.waitForTimeout(800);
- out[k]={url:p.url().replace(process.argv[2],''),btn:await p.evaluate(()=>{const e=document.getElementById('sso');return e&&!e.hidden?e.textContent:null}),msg:await p.evaluate(()=>(document.getElementById('m')||{}).textContent),cookie:(await x.cookies()).some(c=>c.name=='lcars_session')};await x.close()}
+ out[k]={url:p.url().replace(process.argv[2],''),btn:await p.evaluate(()=>{const e=document.getElementById('sso');return e&&!e.hidden?e.textContent:null}),form:await p.evaluate(()=>!(document.getElementById('f1')||{hidden:true}).hidden),link:await p.evaluate(()=>!(document.getElementById('lo')||{hidden:true}).hidden),msg:await p.evaluate(()=>(document.getElementById('m')||{}).textContent),cookie:(await x.cookies()).some(c=>c.name=='lcars_session')};await x.close()}
 console.log(JSON.stringify(out));await b.close()})()"""
             o = json.loads(subprocess.run(["node", "-e", js, pw, APP], capture_output=True, text=True, timeout=90).stdout.strip().splitlines()[-1])
             check("browser: /login goes straight through SSO and lands signed in", o["auto"]["url"] in ("/", "/?") and o["auto"]["cookie"], str(o["auto"]))
             check("browser: /login?local=1 stays on the login page and shows the SSO button", o["local"]["url"].startswith("/login") and bool(o["local"]["btn"]), str(o["local"]))
             check("browser: /login?signedout=1 does not bounce straight back in", o["signedout"]["url"].startswith("/login") and not o["signedout"]["cookie"], str(o["signedout"]))
+            check("browser: after sign-out the SSO button leads and the local form is tucked behind a link", o["signedout"]["form"] is False and o["signedout"]["link"] is True and bool(o["signedout"]["btn"]), str(o["signedout"]))
+            check("browser: /login?local=1 shows the local form directly", o["local"]["form"] is True and o["local"]["link"] is False, str(o["local"]))
             check("browser: a refusal shows a message", "not allowed" in (o["denied"]["msg"] or ""), str(o["denied"]))
+        # 7c failed local logins from one address must not block single sign-on
+        bad = httpx.Client(headers={"x-forwarded-for": "10.9.7.7"})
+        codes = [bad.post(APP + "/api/login", json={"username": "larry", "token": "wrong-%d" % i}).status_code for i in range(8)]
+        check("repeated failed local logins get locked out", 429 in codes, str(codes))
+        mode["as"] = "larry"; r = sso_flow(bad)
+        check("...but single sign-on still works from that address", r.status_code == 200 and logged_in(bad), str(r.status_code))
         # 8 the local login still works and the callback path needs no session
         r = httpx.post(APP + "/api/login", json={"username": "larry", "token": "a-long-local-password"}, headers={"x-forwarded-for": "10.9.1.2"})
         check("local password login still works", r.status_code == 200)

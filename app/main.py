@@ -109,18 +109,17 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:min(320px,9
 input,button{font:inherit;padding:12px;border:0;border-radius:18px;background:var(--a);color:#000}
 input{background:#1a1224;color:#ffcc99}#m{color:#ff7766;min-height:1.2em;text-align:center}a{color:var(--a);text-align:center;font-size:14px}
 p{margin:0;color:#9a8aa8;font-size:14px;text-align:center}.ssobtn{display:block;padding:12px;border-radius:18px;background:var(--a);color:#000;text-decoration:none;font-size:16px}/*STARS_CSS*/</style>
-<!--STARS--><main><img id=logo src=/static/sf-logo.png width=380 height=380 alt="Starfleet Command" decoding=async><form id=f1 onsubmit="return go(event)" method=post action=/login><h1 id=h>LCARS ACCESS</h1>
+<!--STARS--><main><img id=logo src=/static/sf-logo.png width=380 height=380 alt="Starfleet Command" decoding=async><a id=sso href=/login/sso hidden></a><form id=f1 onsubmit="return go(event)" method=post action=/login><h1 id=h>LCARS ACCESS</h1>
 <input id=u name=username type=text placeholder="Username" autofocus autocomplete=username autocapitalize=none spellcheck=false required>
 <input id=t name=password type=password placeholder="Password" autocomplete=current-password required>
 <input id=t2 name=password-confirm type=password placeholder="Password again" autocomplete=new-password hidden>
 <input id=sc name=setup-code placeholder="Setup code from the server" autocomplete=one-time-code hidden>
 <button id=b>AUTHORIZE</button></form>
-<a id=sso href=/login/sso hidden></a>
-
+<a id=lo href=# hidden>USE LOCAL LOGIN</a>
 <div id=m></div></main>
 <script>let setup=false,need=false;
 const Q=new URLSearchParams(location.search);
-fetch('/api/login/info').then(r=>r.json()).then(j=>{if(j.sso&&!j.setup){sso.textContent=j.sso.label;sso.hidden=false;sso.className='ssobtn';
+fetch('/api/login/info').then(r=>r.json()).then(j=>{if(j.sso&&!j.setup){sso.textContent=j.sso.label;sso.hidden=false;sso.className='ssobtn';if(!Q.has('local')){f1.hidden=true;lo.hidden=false;lo.onclick=function(e){e.preventDefault();f1.hidden=false;lo.hidden=true;u.focus()}}
 if(j.sso.auto&&!Q.has('local')&&!Q.has('signedout')&&!Q.has('denied'))location.replace('/login/sso')}
 if(j.setup){setup=true;h.textContent='CREATE ACCOUNT';u.placeholder='Choose a username';t.placeholder='New password (12+ characters)';t.autocomplete='new-password';t2.hidden=false;t2.required=true;sc.hidden=!j.setup_code;b.textContent='CREATE ACCOUNT'}else need=j.code}).catch(()=>{});
 async function login(){const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:u.value,token:t.value,code:''})});
@@ -270,9 +269,6 @@ def _sso_cookie(resp, request: Request, value: str | None):
 async def sso_start(request: Request):
     if not oidc.enabled():
         raise HTTPException(404, "not found")
-    ip = _client(request.headers, request.client.host if request.client else None)
-    if auth.blocked(ip):
-        return RedirectResponse("/login?denied=429&local=1", status_code=303)
     try:
         url, bind = await asyncio.to_thread(oidc.begin, _sso_redirect_uri(request))
     except oidc.SSOError as e:
@@ -288,8 +284,6 @@ async def sso_callback(request: Request, code: str = "", state: str = "", error:
     host = request.client.host if request.client else None
     ip = _client(request.headers, host)
     ua = request.headers.get("user-agent", "")
-    if auth.blocked(ip):
-        return RedirectResponse("/login?denied=429&local=1", status_code=303)
     try:
         if error:
             raise oidc.SSOError(f"the provider returned an error: {error[:60]}")
