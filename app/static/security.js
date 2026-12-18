@@ -112,7 +112,7 @@
       setTimeout(() => { btn.textContent = was; }, 2500);
     };
     $('#sec-others').onclick = async () => { try { await api('/api/auth/logout-others', {}); refresh(); } catch (e) { say('#sec-2fa-msg', e.message, true); } };
-    const signOut = async () => { try { await api('/api/auth/logout', {}); } catch {} location.href = '/login'; };
+    const signOut = async () => { try { await api('/api/auth/logout', {}); } catch {} location.href = '/login?signedout=1'; };
     $('#sec-out').onclick = signOut; $('#btn-logout').onclick = signOut; $('#side-logout').onclick = signOut;
   });
 })();

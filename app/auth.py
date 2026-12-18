@@ -256,6 +256,33 @@ def new_session(user: str, ip: str, ua: str) -> str:
         return sid
 
 
+def sso_login(sub: str, username: str, ip: str, ua: str) -> tuple[str, str]:
+    """(account name, session id) for someone the single-sign-on provider has vouched for and the group check has passed.
+    The account is found by the provider's stable id (`sub`). The first time, an existing account with the same username is
+    linked to that id, or a new one is made with no usable password (it signs in through the provider only). An account already
+    linked to a different person is never taken over. The provider handles the second factor, so the code step is skipped."""
+    if not sub:
+        raise ValueError("no subject")
+    with _lock:
+        d = _load()
+        name = next((n for n, u in d["users"].items() if u.get("oidc_sub") == sub), None)
+        if not name:
+            want = re.sub(r"[^a-z0-9._-]+", "-", (username or "").strip().lower()).strip("-._")[:32]
+            if not USER_RE.match(want or ""):
+                raise ValueError("no usable username from the provider")
+            u = d["users"].get(want)
+            if u and u.get("oidc_sub") not in (None, sub):
+                raise ValueError("that username belongs to a different single-sign-on identity")
+            if not u:
+                u = d["users"][want] = {**_hash_pw(secrets.token_urlsafe(48)), "totp": _empty_totp(), "recovery": [], "role": "user",
+                                        "created": time.time()}
+            u["oidc_sub"] = sub
+            name = want
+        sid = _new_session(d, name, ip, ua)
+        _save(d)
+        return name, sid
+
+
 def _check_password(d: dict, username: str, password: str):
     """(name, user record or None, password right?). Hashes even for an unknown user, so the time is the same either way."""
     name = (username or "").strip().lower()
