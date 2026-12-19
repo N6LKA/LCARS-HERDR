@@ -35,6 +35,7 @@ following its own instructions, then come back here.
 - **Copy and paste that works in a browser**, including text an agent selects for you.
 - **Three looks** (TNG era, Picard era and Titan DS) and a 12 or 24 hour clock, saved to your account, and optional sounds.
 - **Accounts with 2FA**: password plus an optional authenticator app, server-side sessions, and an admin who can add users.
+- **Single sign-on**: optional OpenID Connect login (made for Authentik), limited to one provider group.
 - **Phone friendly**: a single-pane view, swipe scrolling, and a touch key bar. Installable as an app from the browser.
 - **Layout shared between browsers**: your spaces and panes are stored in the core, so every device shows the same thing.
 
@@ -125,6 +126,33 @@ Settings come from the `.env` file next to `run.py`, or from the environment.
 | `HC_SOCKET`, `HC_SESSION` | Which herdr-core to talk to, if you do not use the default one. |
 
 Manage accounts on the server with `.venv/bin/python -m app.auth status | setup-code | reset-2fa USER | set-password USER | remove-all-users`.
+
+### Single sign-on (OpenID Connect, built for Authentik)
+
+If you already run an identity provider such as [Authentik](https://goauthentik.io), LCARS can use it, so being signed in there
+is enough. The local username, password and 2FA login stays available next to it.
+
+1. In the provider, create an **OAuth2/OpenID** provider and application for LCARS. Client type **confidential**. Redirect URI
+   `https://your-lcars-address/login/sso/callback` (one entry per address you use). Scopes `openid`, `profile`, `email`;
+   the `profile` scope is what carries the `groups` claim in Authentik.
+2. Make a group (for example `lcars-users`) and put in it only the people who may use LCARS. **Every LCARS user has a shell on the
+   machine, so the group is required: LCARS refuses anyone outside it.** Turn on MFA for the application in the provider.
+3. Add to `.env` and restart:
+
+| Variable | Meaning |
+|---|---|
+| `LCARS_OIDC_ISSUER` | The provider's issuer URL, for Authentik `https://sso.example.com/application/o/<slug>/`. |
+| `LCARS_OIDC_CLIENT_ID`, `LCARS_OIDC_CLIENT_SECRET` | From the provider. Keep `.env` mode 600. |
+| `LCARS_OIDC_GROUP` | The group that may sign in. All four settings are needed; with any missing, single sign-on stays off. |
+| `LCARS_OIDC_AUTO` | `1` sends visitors straight to the provider (nothing to click if already signed in there). Default: a button on the login page. |
+| `LCARS_OIDC_LABEL` | Text on the button. Default `SIGN IN WITH AUTHENTIK`. |
+| `LCARS_OIDC_REDIRECT_URI` | Optional fixed callback address. By default it is built from the address the browser used (behind a trusted proxy, from its forwarded host). |
+
+A person is matched by the provider's stable id. The first time, an existing LCARS account with the same username is linked to
+them, or a normal (non-admin) account is created that signs in through the provider only. An account already linked to someone
+else is never taken over. The provider handles the second factor, so LCARS does not ask for a code. With `LCARS_OIDC_AUTO=1`,
+`/login?local=1` still shows the local login, and signing out of LCARS does not send you straight back in. `python3 scripts/oidc_test.py`
+checks the whole flow against a stand-in provider.
 
 ### Behind a reverse proxy (HTTPS)
 

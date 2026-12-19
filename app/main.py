@@ -16,11 +16,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agents, auth, fs_git, machines
+from . import agents, auth, fs_git, machines, oidc
 from .core_client import CLOSE, DATA, FOCUS, RESIZE, Core, CoreClosed, CoreError
 
 log = logging.getLogger("lcars")
@@ -75,7 +75,7 @@ async def _first_run_notice():
 @app.middleware("http")
 async def guard(request: Request, call_next):
     path = request.url.path
-    if path in ("/login", "/api/login", "/api/login/info", "/api/login/setup", "/api/login/start", "/login/code", "/static/sf-logo.png"):
+    if path in ("/login", "/api/login", "/api/login/info", "/api/login/setup", "/api/login/start", "/login/code", "/login/sso", "/login/sso/callback", "/static/sf-logo.png"):
         return await call_next(request)
     if not _authorized(request.headers, request.cookies, request.client.host if request.client else None):
         if path.startswith("/api/"):
@@ -108,20 +108,24 @@ body{background:#000;color:var(--a);font-family:Antonio,Arial,sans-serif;display
 main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:min(320px,90vw)}#logo{display:block;justify-self:center;margin:0 0 10px;width:min(380px,84vw,46vh);height:auto;aspect-ratio:1}form{display:grid;gap:12px}[hidden]{display:none!important}h1{margin:0;letter-spacing:.2em;font-size:20px;text-align:center}
 input,button{font:inherit;padding:12px;border:0;border-radius:18px;background:var(--a);color:#000}
 input{background:#1a1224;color:#ffcc99}#m{color:#ff7766;min-height:1.2em;text-align:center}a{color:var(--a);text-align:center;font-size:14px}
-p{margin:0;color:#9a8aa8;font-size:14px;text-align:center}/*STARS_CSS*/</style>
-<!--STARS--><main><img id=logo src=/static/sf-logo.png width=380 height=380 alt="Starfleet Command" decoding=async><form id=f1 onsubmit="return go(event)" method=post action=/login><h1 id=h>LCARS ACCESS</h1>
+p{margin:0;color:#9a8aa8;font-size:14px;text-align:center}.ssobtn{display:block;padding:12px;border-radius:18px;background:var(--a);color:#000;text-decoration:none;font-size:16px}/*STARS_CSS*/</style>
+<!--STARS--><main><img id=logo src=/static/sf-logo.png width=380 height=380 alt="Starfleet Command" decoding=async><a id=sso href=/login/sso hidden></a><form id=f1 onsubmit="return go(event)" method=post action=/login><h1 id=h>LCARS ACCESS</h1>
 <input id=u name=username type=text placeholder="Username" autofocus autocomplete=username autocapitalize=none spellcheck=false required>
 <input id=t name=password type=password placeholder="Password" autocomplete=current-password required>
 <input id=t2 name=password-confirm type=password placeholder="Password again" autocomplete=new-password hidden>
 <input id=sc name=setup-code placeholder="Setup code from the server" autocomplete=one-time-code hidden>
 <button id=b>AUTHORIZE</button></form>
-
+<a id=lo href=# hidden>USE LOCAL LOGIN</a>
 <div id=m></div></main>
 <script>let setup=false,need=false;
-fetch('/api/login/info').then(r=>r.json()).then(j=>{if(j.setup){setup=true;h.textContent='CREATE ACCOUNT';u.placeholder='Choose a username';t.placeholder='New password (12+ characters)';t.autocomplete='new-password';t2.hidden=false;t2.required=true;sc.hidden=!j.setup_code;b.textContent='CREATE ACCOUNT'}else need=j.code}).catch(()=>{});
+const Q=new URLSearchParams(location.search);
+fetch('/api/login/info').then(r=>r.json()).then(j=>{if(j.sso&&!j.setup){sso.textContent=j.sso.label;sso.hidden=false;sso.className='ssobtn';if(!Q.has('local')){f1.hidden=true;lo.hidden=false;lo.onclick=function(e){e.preventDefault();f1.hidden=false;lo.hidden=true;u.focus()}}
+if(j.sso.auto&&!Q.has('local')&&!Q.has('signedout')&&!Q.has('denied'))location.replace('/login/sso')}
+if(j.setup){setup=true;h.textContent='CREATE ACCOUNT';u.placeholder='Choose a username';t.placeholder='New password (12+ characters)';t.autocomplete='new-password';t2.hidden=false;t2.required=true;sc.hidden=!j.setup_code;b.textContent='CREATE ACCOUNT'}else need=j.code}).catch(()=>{});
 async function login(){const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:u.value,token:t.value,code:''})});
 if(r.ok){location.href='/';return}
 t.value='';m.textContent=r.status==429?'Too many attempts. Wait a few minutes.':'Access denied';t.focus()}
+{const s=Q.get('sso');if(s)m.textContent=s=='denied'?'Your account is not allowed to use LCARS':s=='unavailable'?'Single sign-on is not available right now':'Single sign-on did not complete'}
 if(new URLSearchParams(location.search).has('denied'))m.textContent=new URLSearchParams(location.search).get('denied')=='429'?'Too many attempts. Wait a few minutes.':'Access denied';
 async function go(e){e.preventDefault();m.textContent='';
 if(setup){if(t.value!==t2.value){m.textContent='The passwords do not match';return false}
@@ -148,7 +152,10 @@ async def login_page():
 async def login_info(request: Request):
     host = request.client.host if request.client else None
     setup = not auth.users_exist()
-    return {"code": auth.two_factor_any(), "setup": setup, "setup_code": setup and not auth.direct_lan(request.headers, host)}
+    info = {"code": auth.two_factor_any(), "setup": setup, "setup_code": setup and not auth.direct_lan(request.headers, host)}
+    if oidc.enabled() and not setup:
+        info["sso"] = {"label": oidc.label(), "auto": oidc.auto_redirect()}
+    return info
 
 
 class StartBody(BaseModel):
@@ -235,6 +242,67 @@ async def login_setup(body: SetupBody, request: Request):
         return JSONResponse({"detail": str(e)}, status_code=422)
     sid = auth.new_session(name, ip, request.headers.get("user-agent", ""))
     return _set_cookie(JSONResponse({"ok": True}), request, sid)
+
+
+# ── single sign-on (see oidc.py) ───────────────────────────────────────
+def _sso_redirect_uri(request: Request) -> str:
+    fixed = os.environ.get("LCARS_OIDC_REDIRECT_URI", "").strip()
+    if fixed:
+        return fixed
+    host = request.client.host if request.client else None
+    proxied = host in TRUSTED_PROXIES
+    scheme = (request.headers.get("x-forwarded-proto") if proxied else None) or request.url.scheme
+    netloc = (request.headers.get("x-forwarded-host") if proxied else None) or request.headers.get("host", "")
+    return f"{scheme.split(',')[0].strip()}://{netloc.split(',')[0].strip()}/login/sso/callback"
+
+
+def _sso_cookie(resp, request: Request, value: str | None):
+    secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    if value is None:
+        resp.delete_cookie(oidc.BIND_COOKIE, path="/login/sso")
+    else:
+        resp.set_cookie(oidc.BIND_COOKIE, value, httponly=True, samesite="lax", secure=secure, max_age=oidc.STATE_TTL, path="/login/sso")
+    return resp
+
+
+@app.get("/login/sso")
+async def sso_start(request: Request):
+    if not oidc.enabled():
+        raise HTTPException(404, "not found")
+    try:
+        url, bind = await asyncio.to_thread(oidc.begin, _sso_redirect_uri(request))
+    except oidc.SSOError as e:
+        log.warning("SSO could not start: %s", e)
+        return RedirectResponse("/login?sso=unavailable&local=1", status_code=303)
+    return _sso_cookie(RedirectResponse(url, status_code=303), request, bind)
+
+
+@app.get("/login/sso/callback")
+async def sso_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    if not oidc.enabled():
+        raise HTTPException(404, "not found")
+    host = request.client.host if request.client else None
+    ip = _client(request.headers, host)
+    ua = request.headers.get("user-agent", "")
+    try:
+        if error:
+            raise oidc.SSOError(f"the provider returned an error: {error[:60]}")
+        claims = await asyncio.to_thread(oidc.finish, code, state, request.cookies.get(oidc.BIND_COOKIE, ""))
+        name = claims.get("preferred_username") or (claims.get("email") or "").split("@")[0]
+        user, sid = auth.sso_login(str(claims["sub"]), name, ip, ua)
+    except oidc.SSODenied as e:
+        log.warning("SSO sign-in refused: %s", e)
+        auth._fail(ip)
+        return _sso_cookie(RedirectResponse("/login?sso=denied&local=1", status_code=303), request, None)
+    except (oidc.SSOError, ValueError, KeyError) as e:
+        log.warning("SSO sign-in failed: %s", e)
+        auth._fail(ip)
+        return _sso_cookie(RedirectResponse("/login?sso=failed&local=1", status_code=303), request, None)
+    log.info("SSO sign-in: %s", user)
+    # A page, not a redirect: the session cookie is SameSite=Strict, and a redirect that began on the provider's site would not send it.
+    resp = HTMLResponse("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='0;url=/'><title>LCARS</title><script>location.replace('/')</script>")
+    resp.headers["Cache-Control"] = "no-store"
+    return _sso_cookie(_set_cookie(resp, request, sid), request, None)
 
 
 @app.post("/api/login")
