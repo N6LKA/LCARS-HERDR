@@ -109,7 +109,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:min(320px,9
 input,button{font:inherit;padding:12px;border:0;border-radius:18px;background:var(--a);color:#000}
 input{background:#1a1224;color:#ffcc99}#m{color:#ff7766;min-height:1.2em;text-align:center}a{color:var(--a);text-align:center;font-size:14px}
 p{margin:0;color:#9a8aa8;font-size:14px;text-align:center}.ssobtn{display:block;padding:12px;border-radius:18px;background:var(--a);color:#000;text-decoration:none;font-size:16px}/*STARS_CSS*/</style>
-<!--STARS--><main><img id=logo src=/static/sf-logo.png width=380 height=380 alt="Starfleet Command" decoding=async><a id=sso href=/login/sso hidden></a><form id=f1 onsubmit="return go(event)" method=post action=/login><h1 id=h>LCARS ACCESS</h1>
+<!--STARS--><main><img id=logo src=/static/sf-logo.png?v=2 width=380 height=380 alt="Starfleet Command" decoding=async><a id=sso href=/login/sso hidden></a><form id=f1 onsubmit="return go(event)" method=post action=/login><h1 id=h>LCARS ACCESS</h1>
 <input id=u name=username type=text placeholder="Username" autofocus autocomplete=username autocapitalize=none spellcheck=false required>
 <input id=t name=password type=password placeholder="Password" autocomplete=current-password required>
 <input id=t2 name=password-confirm type=password placeholder="Password again" autocomplete=new-password hidden>
@@ -187,7 +187,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:min(320px,9
 input,button{font:inherit;padding:12px;border:0;border-radius:18px;background:var(--a);color:#000}
 input{background:#1a1224;color:#ffcc99}#m{color:#ff7766;min-height:1.2em;text-align:center}a{color:var(--a);text-align:center;font-size:14px}
 p{margin:0;color:#9a8aa8;font-size:14px;text-align:center}/*STARS_CSS*/</style>
-<!--STARS--><main><img id=logo src=/static/sf-logo.png width=380 height=380 alt="Starfleet Command">
+<!--STARS--><main><img id=logo src=/static/sf-logo.png?v=2 width=380 height=380 alt="Starfleet Command">
 <form id=f onsubmit="return go(event)" method=post action=/login/code><h1>TWO-STEP CODE</h1>
 <input id=c name=totp type=text placeholder="6-digit code" autofocus autocomplete=one-time-code inputmode=numeric aria-label="Authenticator code">
 <p>If your account does not use 2FA, leave this empty.</p>
