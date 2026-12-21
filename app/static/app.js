@@ -960,6 +960,21 @@ function longPressMenu(el, open) {
 }
 window.addEventListener('blur', closeMenu);
 
+// Phone keyboards turn two quick spaces after a word into ". " in ordinary text boxes. The terminal's hidden input box never holds the
+// word before the space, so the phone never does it here. Do it ourselves, on touch screens only (a real keyboard types what it types):
+// the second space becomes backspace + ". ". Anything longer than one key (paste, dictation, arrow keys) just resets the state.
+function dblSpacePeriod(st, d) {
+  let touch = false, off = false;
+  try { touch = matchMedia('(pointer: coarse)').matches; off = localStorage.getItem('lcars.dblspace') === '0'; } catch {}
+  const now = Date.now();
+  if (!touch || off) { st.afterWord = false; return d; }
+  if (d === ' ') {
+    if (st.afterWord && now - st.t < 800) { st.afterWord = false; st.prev = ' '; return '\x7f. '; }
+    st.afterWord = /[A-Za-z0-9)\]'"\u2019]/.test(st.prev); st.t = now; st.prev = ' '; return d;
+  }
+  st.afterWord = false; st.prev = d.length === 1 ? d : ''; return d;
+}
+
 function paneMenu(e, addr) {
   if (e.shiftKey) return;                       // shift+right-click keeps the browser's own menu
   e.preventDefault(); setFocusQuiet(addr);
@@ -1219,7 +1234,8 @@ class Pane {
       writeClip(text).then(ok => toast(ok ? 'COPIED' : 'Copy failed: allow clipboard access for this site', !ok));
       return true;
     });
-    this.term.onData(d => this.send({ type: 'input', data: d }));
+    this._dsp = { t: 0, prev: '', afterWord: false };
+    this.term.onData(d => this.send({ type: 'input', data: dblSpacePeriod(this._dsp, d) }));
     this.term.onBinary(b => { if (this.ws && this.ws.readyState === 1) this.ws.send(Uint8Array.from(b, c => c.charCodeAt(0))); });
     this.term.onResize(({ cols, rows }) => this.send({ type: 'resize', cols, rows }));
     this.ro = new ResizeObserver(() => this.refit());
